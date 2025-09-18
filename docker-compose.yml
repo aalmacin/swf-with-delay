@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  swf-workflow-service:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      - AWS_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - SWF_DOMAIN=swf-workflow-domain-dev
+      - SWF_TASK_LIST=swf-workflow-tasklist-dev
+      - EXTERNAL_API_URL=https://api.external-service.com
+      - SES_FROM_EMAIL=noreply@example.com
+      - SPRING_PROFILES_ACTIVE=docker
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Optional: LocalStack for local AWS services testing
+  localstack:
+    image: localstack/localstack:3.0
+    ports:
+      - "4566:4566"
+      - "4510-4559:4510-4559"
+    environment:
+      - SERVICES=swf,ses
+      - DEBUG=1
+      - DATA_DIR=/tmp/localstack/data
+    volumes:
+      - ./localstack-data:/tmp/localstack
+      - /var/run/docker.sock:/var/run/docker.sock
+    profiles:
+      - local-aws
+
+volumes:
+  localstack-data:

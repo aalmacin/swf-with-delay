@@ -1,0 +1,139 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'AWS SWF Infrastructure for Workflow Service'
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - test
+      - prod
+    Description: Environment name
+    
+  DomainName:
+    Type: String
+    Default: swf-workflow-domain
+    Description: SWF Domain name
+    
+  DomainRetentionPeriod:
+    Type: Number
+    Default: 30
+    Description: Workflow execution retention period in days
+    MinValue: 1
+    MaxValue: 90
+
+Resources:
+  # SWF Domain
+  SwfDomain:
+    Type: AWS::SWF::Domain
+    Properties:
+      Name: !Sub "${DomainName}-${Environment}"
+      Description: !Sub "SWF Domain for ${Environment} environment"
+      WorkflowExecutionRetentionPeriodInDays: !Ref DomainRetentionPeriod
+
+  # IAM Role for SWF Workflow Service
+  SwfWorkflowServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "SwfWorkflowService-${Environment}"
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - ec2.amazonaws.com
+                - ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSWFFullAccess
+        - arn:aws:iam::aws:policy/AmazonSESFullAccess
+      Policies:
+        - PolicyName: SwfWorkflowServicePolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - swf:*
+                Resource: !Sub "arn:aws:swf:${AWS::Region}:${AWS::AccountId}:domain/${DomainName}-${Environment}"
+              - Effect: Allow
+                Action:
+                  - ses:SendEmail
+                  - ses:SendRawEmail
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: "*"
+
+  # IAM Instance Profile for EC2
+  SwfWorkflowServiceInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref SwfWorkflowServiceRole
+
+  # Security Group for the application
+  SwfWorkflowServiceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub "swf-workflow-service-${Environment}"
+      GroupDescription: Security group for SWF Workflow Service
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          CidrIp: 0.0.0.0/0
+          Description: HTTP access for Spring Boot application
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 10.0.0.0/8
+          Description: SSH access from private networks
+      Tags:
+        - Key: Name
+          Value: !Sub "swf-workflow-service-${Environment}"
+        - Key: Environment
+          Value: !Ref Environment
+
+  # CloudWatch Log Group
+  SwfWorkflowServiceLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/swf-workflow-service/${Environment}"
+      RetentionInDays: 14
+
+Outputs:
+  DomainName:
+    Description: SWF Domain Name
+    Value: !Ref SwfDomain
+    Export:
+      Name: !Sub "${AWS::StackName}-DomainName"
+      
+  ServiceRoleArn:
+    Description: IAM Role ARN for the SWF Workflow Service
+    Value: !GetAtt SwfWorkflowServiceRole.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-ServiceRoleArn"
+      
+  InstanceProfileArn:
+    Description: Instance Profile ARN for EC2 instances
+    Value: !GetAtt SwfWorkflowServiceInstanceProfile.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-InstanceProfileArn"
+      
+  SecurityGroupId:
+    Description: Security Group ID for the service
+    Value: !Ref SwfWorkflowServiceSecurityGroup
+    Export:
+      Name: !Sub "${AWS::StackName}-SecurityGroupId"
+      
+  LogGroupName:
+    Description: CloudWatch Log Group Name
+    Value: !Ref SwfWorkflowServiceLogGroup
+    Export:
+      Name: !Sub "${AWS::StackName}-LogGroupName"

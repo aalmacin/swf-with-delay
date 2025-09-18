@@ -1,0 +1,60 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: swf-workflow-service
+  cloud:
+    aws:
+      region:
+        static: ${AWS_REGION:us-east-1}
+      credentials:
+        access-key: ${AWS_ACCESS_KEY_ID:}
+        secret-key: ${AWS_SECRET_ACCESS_KEY:}
+
+aws:
+  swf:
+    domain: ${SWF_DOMAIN:swf-workflow-domain}
+    task-list: ${SWF_TASK_LIST:swf-workflow-tasklist}
+    workflow:
+      name: ${SWF_WORKFLOW_NAME:ExternalServiceWorkflow}
+      version: ${SWF_WORKFLOW_VERSION:1.0}
+    activities:
+      api-request:
+        name: ${SWF_API_REQUEST_ACTIVITY:ApiRequestActivity}
+        version: ${SWF_API_REQUEST_VERSION:1.0}
+      status-check:
+        name: ${SWF_STATUS_CHECK_ACTIVITY:StatusCheckActivity}
+        version: ${SWF_STATUS_CHECK_VERSION:1.0}
+      email-notification:
+        name: ${SWF_EMAIL_ACTIVITY:EmailNotificationActivity}
+        version: ${SWF_EMAIL_VERSION:1.0}
+  ses:
+    from-email: ${SES_FROM_EMAIL:noreply@example.com}
+    region: ${SES_REGION:us-east-1}
+
+external:
+  api:
+    base-url: ${EXTERNAL_API_URL:https://api.external-service.com}
+    timeout: ${EXTERNAL_API_TIMEOUT:30}
+
+workflow:
+  status-check:
+    interval-minutes: ${STATUS_CHECK_INTERVAL:5}
+    max-retries: ${STATUS_CHECK_MAX_RETRIES:24}
+
+logging:
+  level:
+    com.example.swfworkflow: DEBUG
+    software.amazon.awssdk: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
